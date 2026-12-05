@@ -91,6 +91,7 @@ tools/               offline analysis and diagnostics — validate selector chan
   device-identity.ps1  serial vs port-derived identity of each USB audio device (PnP walk)
   audio-device-diag.ps1  WASAPI/BT/dongle enumeration, half-link detection
   replay-baseline.ps1  golden-baseline regression over a replay fixture
+  status.ps1         read-only live check: /state twice (counter deltas), this run's log, CPU hogs
   wavfix.py          repair WAV headers a kill left at 0 frames (dry run by default)
   transcribe.py      local speech-to-text of a recording (faster-whisper; keep its VAD off)
   gate_rate.py / naturalness.py / live_wav.py / singing_vs_speech.py / find_singing.py / comb_test.py
