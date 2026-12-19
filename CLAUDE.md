@@ -628,6 +628,9 @@ operator's own later judgement.
   diag WAVs expire at **14 days**, mixes at **28**, **stubs** (a stamp none of whose files reached
   2 min — every launch leaves one) after a day; then oldest-first below **40 GB free** (a 3-hour
   service at the 2026-10-04 rig's ~10 GB/h; at 20 GB the disk sat an hour from the start floor).
+  The space rule never touches files written in the last **4 h** (`ProtectRecent`): on 2026-12-19
+  the disk stayed under 40 GB with every older file gone, and the 07:19 roll-over deleted that
+  service's own first hour (7.6 GB). Short space with only recent files left is now logged.
   It refuses to start below 15 GB and stops one in flight below 8 GB; Checks warns `rec.space` when
   the disk cannot hold the recording time still to run. Session records are not swept by it
   (`SessionStore` prunes them at 90 days); a capture worth keeping past 14 days goes in

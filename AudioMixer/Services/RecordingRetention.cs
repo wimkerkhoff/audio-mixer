@@ -44,6 +44,13 @@ public sealed class RecordingRetention
     /// </summary>
     public const double LowSpaceGb = 40;
 
+    /// <summary>
+    /// The space rule never deletes a file written this recently: the recording's three-hour limit
+    /// (MainViewModel.MaxRecordingLength) plus an hour, so every file of the chain in progress,
+    /// rolled over hourly, is safe.
+    /// </summary>
+    public static readonly TimeSpan ProtectRecent = TimeSpan.FromHours(4);
+
     /// <summary>Disk a recording uses per hour for this many 48 kHz float32 channels.</summary>
     public static double GbPerHour(int audioChannels) =>
         audioChannels * 48_000.0 * 4 * 3600 / (1L << 30);
@@ -118,11 +125,23 @@ public sealed class RecordingRetention
         // Oldest-first until there is room again. A recording still being written is skipped by
         // Delete throwing on the open handle, which is the behaviour we want and not worth special
         // casing: the file in progress is the one the operator is least willing to lose.
+        // Never the service in progress: the hourly roll-over prunes too, and once every older file
+        // was gone it deleted the just-closed first hour of the 2026-12-19 service (7.6 GB). Short
+        // space with only recent files left is reported, not paid for with this service's audio.
+        var protectFrom = now - ProtectRecent;
         foreach (var f in files)
         {
             if (_folders.Length == 0 || FreeGbOf(_folders[0]) >= LowSpaceGb) break;
+            if (f.LastWriteTimeUtc >= protectFrom) continue;
             if (!Delete(f, ref bytes)) continue;
             removed++;
+        }
+        if (_folders.Length > 0 && FreeGbOf(_folders[0]) < LowSpaceGb)
+        {
+            Audio.AudioLog.Write(
+                $"Recording retention: disk still short ({FreeGbOf(_folders[0]):F0} GB free, " +
+                $"floor {LowSpaceGb:F0} GB) and only recordings from the last " +
+                $"{ProtectRecent.TotalHours:F0} h remain; they are kept. Free space by hand.");
         }
 
         if (removed > 0)

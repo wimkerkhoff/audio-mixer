@@ -205,6 +205,28 @@ public class RecordingRetentionTests : IDisposable
         Assert.True(File.Exists(newer));
     }
 
+    /// <summary>2026-12-19: free space stayed under the floor after every older file was gone, so the
+    /// hourly roll-over deleted the service's own first hour. Recent files are never paid out.</summary>
+    [Fact]
+    public void TheSpaceRuleNeverDeletesTheServiceInProgress()
+    {
+        var firstHour = Path.Combine(_dir, "mix-A-20261219-061938.wav");
+        File.WriteAllBytes(firstHour, new byte[(int)RecordingRetention.StubBytes]);
+        File.SetLastWriteTimeUtc(firstHour, DateTime.UtcNow.AddHours(-1));
+        var lastWeek = Wav("mix-A-20261212-061938.wav", 7, (int)RecordingRetention.StubBytes);
+        var r = new RecordingRetention(_dir) { FreeGbOf = _ => 10 };   // short throughout
+
+        r.Prune();
+
+        Assert.True(File.Exists(firstHour), "the service in progress was deleted to make room");
+        Assert.False(File.Exists(lastWeek));
+    }
+
+    [Fact]
+    public void ProtectionCoversTheWholeRecordingChain() =>
+        Assert.True(RecordingRetention.ProtectRecent
+                    > AudioMixer.ViewModels.MainViewModel.MaxRecordingLength);
+
     [Fact]
     public void TheFloorsAreOrderedSoAnInFlightRecordingIsGivenEveryChance()
     {
