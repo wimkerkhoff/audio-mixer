@@ -125,6 +125,22 @@ public sealed class BusLevelerSettings
         set { Volatile.Write(ref _enabled, value ? 1 : 0); Bump(); }
     }
 
+    private int _modeAllows = 1;
+
+    /// <summary>
+    /// Set from the bus's automix mode: leveling only runs in Q&amp;A (Gate). With one talker (Lapel)
+    /// it only squashed a hot lapel, and singing should keep its dynamics (operator, 2026-12-20).
+    /// The limiter runs regardless.
+    /// </summary>
+    public bool ModeAllowsLeveling
+    {
+        get => Volatile.Read(ref _modeAllows) != 0;
+        set { Volatile.Write(ref _modeAllows, value ? 1 : 0); Bump(); }
+    }
+
+    /// <summary>Whether the leveler (not the limiter) is meant to be riding the gain now.</summary>
+    public bool Leveling => Enabled && ModeAllowsLeveling;
+
     /// <summary>Applies the matching preset. The individual parameters stay adjustable afterwards.</summary>
     public LevelerStrength Strength
     {
@@ -196,6 +212,9 @@ public sealed class BusLevelerSettings
 /// <summary>
 /// Slow broadcast-style leveler plus a protective brick-wall limiter, for ONE output bus.
 ///
+/// The limiter always runs. It used to be bypassed with the leveler, and Zoom runs with its own
+/// processing off, so leveler Off sent a hot lapel's over-full-scale peaks straight to the stream.
+///
 /// **This is the only dynamics stage in the app, and it may never move upstream of the mixer.**
 /// The automixer chooses the active microphone by comparing per-channel smoothed RMS latched in
 /// <see cref="InputChannel"/> before the routing push. Any compression ahead of that flattens the
@@ -227,9 +246,8 @@ public sealed class BusLeveler : ISampleProvider
     private float _subAcc;
     private int _subFill;
 
-    private bool _engaged;
-    private bool _disengaging;
-    private float _disengageStepDb;
+    private bool _leveling;
+    private float _rampStepDb;
 
     private long _appliedGainBits;
 
@@ -251,34 +269,23 @@ public sealed class BusLeveler : ISampleProvider
         int read = _source.Read(buffer, offset, count);
         if (read <= 0) return read;
 
-        bool want = _settings.Enabled;
-        if (want && !_engaged)
-        {
-            // Engaging is click-free without a special case: the detector starts at zero energy,
-            // reads far below the idle floor, and therefore freezes at 0 dB until real audio arrives.
-            _state = new LevelerState(0f, 0f, true);
-            _gainLin = 1f;
-            _limGain = 1f;
-            _subAcc = 0f;
-            _subFill = 0;
-            _engaged = true;
-            _disengaging = false;
-        }
-        else if (!want && _engaged && !_disengaging)
-        {
-            // Ramp back to unity before dropping out of the graph, so toggling it live doesn't click.
-            _disengaging = true;
-            float dtMs = 1000f * SubBlockFrames / WaveFormat.SampleRate;
-            _disengageStepDb = MathF.Max(0.01f, MathF.Abs(_state.GainDb) * dtMs / DisengageMs);
-        }
-
-        if (!_engaged)
-        {
-            Interlocked.Exchange(ref _appliedGainBits, BitConverter.SingleToInt32Bits(0f));
-            return read;   // true bypass: the samples are never touched and nothing is computed
-        }
-
         RefreshConfigIfChanged();
+
+        // One flag, no engage/disengage states: switching back on mid-ramp just resumes from the
+        // gain it has. The old two-state version had no path for "re-enabled while still
+        // disengaging", and with a hot input holding the limiter busy the disengage never finished,
+        // so on 2026-12-20 both buses sat at 0 dB until a Resync. Resuming needs no reset either:
+        // from silence the detector reads below the idle floor and the gain stays frozen.
+        bool want = _settings.Leveling;
+        if (want != _leveling)
+        {
+            _leveling = want;
+            if (!want)
+            {
+                float dtMs = 1000f * SubBlockFrames / WaveFormat.SampleRate;
+                _rampStepDb = MathF.Max(0.01f, MathF.Abs(_state.GainDb) * dtMs / DisengageMs);
+            }
+        }
 
         int frames = read / _channels;
         for (int f = 0; f < frames; f++)
@@ -301,22 +308,20 @@ public sealed class BusLeveler : ISampleProvider
         }
 
         Interlocked.Exchange(ref _appliedGainBits, BitConverter.SingleToInt32Bits(_state.GainDb));
-
-        if (_disengaging && MathF.Abs(_state.GainDb) < 0.01f && _limGain > 0.9999f)
-        {
-            _engaged = false;
-            _disengaging = false;
-        }
         return read;
     }
 
     private void AdvanceSubBlock()
     {
-        if (_disengaging)
+        if (!_leveling)
         {
+            // Ramp to unity so a switch-off doesn't click; keep the detector warm so a switch back
+            // on starts from the real level, not from silence.
             float g = _state.GainDb;
-            g = g > 0f ? MathF.Max(0f, g - _disengageStepDb) : MathF.Min(0f, g + _disengageStepDb);
-            _state = _state with { GainDb = g };
+            g = g > 0f ? MathF.Max(0f, g - _rampStepDb) : MathF.Min(0f, g + _rampStepDb);
+            float blockMs = _subAcc / SubBlockFrames;
+            float ms = _state.MeanSquare + (blockMs - _state.MeanSquare) * _k.Detector;
+            _state = new LevelerState(g, ms, _state.Idle);
         }
         else
         {

@@ -201,6 +201,8 @@ public sealed class OutputViewModel : ViewModelBase
             if (SetField(ref _autoMixModeIndex, value))
             {
                 _autoMix.SetAutoMixMode(Index, (AutoMixMode)value);
+                _bus.Leveler.ModeAllowsLeveling = LevelsIn((AutoMixMode)value);
+                RaisePropertyChanged(nameof(LevelerGainText));
             }
         }
     }
@@ -222,7 +224,13 @@ public sealed class OutputViewModel : ViewModelBase
         _customLabel = index switch { 0 => "Headset", 1 => "Zoom", _ => "Output" };
         AvailableDevices = new ObservableCollection<AudioDeviceInfo>(availableDevices);
         _bus.Volume = _volumePercent / 100f;
+        _bus.Leveler.ModeAllowsLeveling = LevelsIn((AutoMixMode)_autoMixModeIndex);
     }
+
+    /// <summary>Leveling only in Q&amp;A; one talker or a singing room gets the limiter alone.</summary>
+    public static bool LevelsIn(AutoMixMode mode) => mode == AutoMixMode.Gate;
+
+    public bool LevelerLeveling => _bus.Leveler.Leveling;
 
     // --- Bus leveler ---------------------------------------------------------------------------
     // Settings live on the OutputBus (they must survive an engine-driven restart), so these are thin
@@ -333,7 +341,10 @@ public sealed class OutputViewModel : ViewModelBase
 
     // Display-only, polled at 30 Hz. MUST NOT be added to PersistedProperties.
     public float LevelerGainDb => _bus.LevelerGainDb;
-    public string LevelerGainText => !_levelerEnabled ? "—" : $"{_bus.LevelerGainDb:+0.0;-0.0;0.0} dB";
+    public string LevelerGainText =>
+        !_levelerEnabled ? "limiter only"
+        : !_bus.Leveler.ModeAllowsLeveling ? "limiter only (not Q&A)"
+        : $"{_bus.LevelerGainDb:+0.0;-0.0;0.0} dB";
 
     public void RefreshMeters()
     {

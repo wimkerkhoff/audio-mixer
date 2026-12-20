@@ -6,7 +6,7 @@ namespace AudioMixer.Tests;
 
 /// <summary>
 /// Provider-level behaviour of the leveler: bypass, engagement and the limiter ceiling. Driven
-/// through a fake source, so no device and no window — the repo's rule for what may be unit-tested.
+/// through a fake source, so no device and no window â€” the repo's rule for what may be unit-tested.
 /// </summary>
 public class BusLevelerProviderTests
 {
@@ -51,13 +51,13 @@ public class BusLevelerProviderTests
     }
 
     [Fact]
-    public void Disabled_IsBitIdenticalPassthrough()
+    public void Disabled_IsBitIdenticalPassthroughUnderTheCeiling()
     {
-        // "Off" has to mean the samples are never touched — not multiplied by a unity gain that
-        // happens to round back. Anything else and the default state of a live bus is unproven.
+        // Off still runs the limiter, but anything under the ceiling must come out untouched â€” not
+        // multiplied by a unity gain that happens to round back.
         var rng = new Random(1234);
         var values = new float[96000];
-        for (int i = 0; i < values.Length; i++) values[i] = (float)(rng.NextDouble() * 2 - 1);
+        for (int i = 0; i < values.Length; i++) values[i] = (float)(rng.NextDouble() * 1.6 - 0.8);
         values[0] = 0f;
         values[1] = -0f;
         values[2] = 1e-40f;   // denormal
@@ -100,7 +100,7 @@ public class BusLevelerProviderTests
     [Fact]
     public void Enabled_LiftsAQuietSourceButNotPastTheCap()
     {
-        // -50 dBFS RMS is 24 dB under the threshold, which asks for ~16 dB of lift at 3:1 — more than
+        // -50 dBFS RMS is 24 dB under the threshold, which asks for ~16 dB of lift at 3:1 â€” more than
         // the cap allows. The noise budget must hold end to end, not just inside the gain computer.
         var settings = new BusLevelerSettings { Enabled = true, MaxGainDb = 10f, IdleFloorDb = -70f };
         var amp = SineAmpFor(-50);
@@ -124,10 +124,10 @@ public class BusLevelerProviderTests
         Assert.True(lev.AppliedGainDb > 1f, $"expected a lift first, got {lev.AppliedGainDb}");
 
         settings.Enabled = false;
-        Pull(lev, blocks: 60);         // ramp to unity over ~60 ms, then drop out of the graph
+        Pull(lev, blocks: 60);         // ramp to unity over ~60 ms
         Assert.Equal(0f, lev.AppliedGainDb);
 
-        // Now fully bypassed: what comes out must be exactly what the source put in.
+        // Now at unity and under the ceiling: what comes out must be exactly what went in.
         int before = source.Produced.Count;
         var got = new float[960];
         lev.Read(got, 0, got.Length);
@@ -136,4 +136,65 @@ public class BusLevelerProviderTests
             Assert.Equal(BitConverter.SingleToInt32Bits(source.Produced[before + i]),
                          BitConverter.SingleToInt32Bits(got[i]));
     }
+
+    private static void AssertUnderCeiling(float[] got, double ceilingDb)
+    {
+        float ceil = (float)Math.Pow(10.0, ceilingDb / 20.0);
+        foreach (var v in got)
+            Assert.True(Math.Abs(v) <= ceil + 1e-6f, $"sample {v} breached the {ceil} ceiling");
+    }
+
+    [Fact]
+    public void Disabled_StillLimits()
+    {
+        // Zoom runs with its processing off: leveler Off must not hand the stream over-full-scale
+        // peaks (a lapel peaked +4.6 dBFS on 2026-12-20).
+        var settings = new BusLevelerSettings { Enabled = false, CeilingDb = -1f };
+        var lev = new BusLeveler(new FakeSource(i => (i / 64) % 2 == 0 ? 1.7f : -1.7f), settings);
+        AssertUnderCeiling(Pull(lev, blocks: 40), -1);
+    }
+
+    [Fact]
+    public void ModeWithoutLeveling_LimitsButDoesNotLevel()
+    {
+        var settings = new BusLevelerSettings
+            { Enabled = true, IdleFloorDb = -70f, ModeAllowsLeveling = false };
+        var amp = SineAmpFor(-50);
+        var lev = new BusLeveler(new FakeSource(i => amp * MathF.Sin(i * 0.05f)), settings);
+
+        Pull(lev, blocks: 600);
+        Assert.Equal(0f, lev.AppliedGainDb);
+
+        settings.ModeAllowsLeveling = true;   // the bus moved to Q&A
+        Pull(lev, blocks: 600);
+        Assert.True(lev.AppliedGainDb > 1f, $"expected a lift in Q&A, got {lev.AppliedGainDb}");
+    }
+
+    [Fact]
+    public void ReEnabledWhileRampingOut_UnderAHotInput_LevelsAgain()
+    {
+        // 2026-12-20: Off then On while a hot lapel kept the limiter busy left both buses stuck at
+        // 0 dB until a Resync â€” the switch-off never finished, and the switch-on had no path out.
+        var settings = new BusLevelerSettings { Enabled = true, CeilingDb = -1f };
+        var hot = SineAmpFor(-3);   // peaks over full scale, so the limiter never rests
+        var lev = new BusLeveler(new FakeSource(i => hot * MathF.Sin(i * 0.05f)), settings);
+
+        Pull(lev, blocks: 200);
+        float cut = lev.AppliedGainDb;
+        Assert.True(cut < -5f, $"expected a cut on a hot input first, got {cut}");
+
+        settings.Enabled = false;
+        Pull(lev, blocks: 1);           // mid-ramp
+        settings.Enabled = true;
+        Pull(lev, blocks: 200);
+
+        Assert.True(lev.AppliedGainDb < -5f, $"leveler stuck at {lev.AppliedGainDb} dB after re-enable");
+    }
+
+    [Theory]
+    [InlineData(AutoMixMode.Gate, true)]
+    [InlineData(AutoMixMode.Lapel, false)]
+    [InlineData(AutoMixMode.Off, false)]
+    public void LevelingRunsOnlyInQa(AutoMixMode mode, bool levels) =>
+        Assert.Equal(levels, AudioMixer.ViewModels.OutputViewModel.LevelsIn(mode));
 }

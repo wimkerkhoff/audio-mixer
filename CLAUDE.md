@@ -179,8 +179,14 @@ per bus:      MixingSampleProvider → leveler + limiter → peak tap → [recor
   (`MakeupCeilingDb` — the room floor is acoustic HVAC and speech-band S/N is ~15 dB, so every dB of
   lift is a dB of rumble); below `IdleFloorDb` the gain **freezes**, never falls (no path lowers gain
   while idle, so it cannot punch holes like the speakerphones did) — calibrate the floor per room, as a
-  bus summing open mics can sit above the −45 dBFS default; Off is a true bypass. Settings live on
-  `OutputBus.Leveler` so they survive `RestartOutputBus_NoLock`.
+  bus summing open mics can sit above the −45 dBFS default. **Leveling runs only in Q&A (Gate)**;
+  Lapel and Singing get the limiter alone (operator, 2026-12-20: on one hot lapel Strong sat at
+  −10 dB all service and sounded squashed; with it off it sounded better). **The −1 dBFS limiter
+  always runs**, leveler ticked or not — Zoom runs with its own processing off, so nothing after the
+  mixer would catch an over-full-scale peak. Until 2026-12-20 Off bypassed the limiter too, and
+  Off→On under a hot input stuck the leveler at 0 dB until a Resync (the switch-off waited for an
+  idle limiter that never came). Settings live on `OutputBus.Leveler` so they survive
+  `RestartOutputBus_NoLock`.
 - Internal format **48 kHz stereo float32**; each bus resamples once to its device rate. Inputs and
   outputs run on independent clocks; per-channel feed buffers absorb drift (`DiscardOnBufferOverflow`).
 - Meters update at ~30 Hz from values latched on the audio thread and polled by a UI timer — never

@@ -83,6 +83,8 @@ public static class StateSnapshot
                 recording = op.IsRecording,
                 mode = o < diag.Mode.Length ? diag.Mode[o].ToString() : "Off",
                 levelerEnabled = op.LevelerEnabled,
+                // Enabled AND the mode allows it (Q&A only); the limiter runs either way.
+                levelerLeveling = op.LevelerLeveling,
                 levelerStrength = op.LevelerStrength.ToString(),
                 levelerGainDb = Math.Round(op.LevelerGainDb, 1),
                 levelerIdleFloorDb = Math.Round(op.LevelerIdleFloorDb, 1),

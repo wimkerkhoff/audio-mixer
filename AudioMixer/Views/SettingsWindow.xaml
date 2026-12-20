@@ -108,7 +108,7 @@
                 <StackPanel>
                     <TextBlock Text="Bus leveler" Style="{StaticResource Head}"/>
                     <TextBlock Style="{StaticResource Cap}" Margin="0,0,0,6"
-                               Text="Evens out talkers who are quieter, louder or further from a mic. Off by default. Set the idle floor about 6 dB above what the bus meter reads with the room empty, so the leveler holds steady instead of chasing silence."/>
+                               Text="Evens out talkers who are quieter, louder or further from a mic. It works only in Q&amp;A: in Lapel and Singing the bus gets the limiter alone, which stays on even with the leveler unticked. Set the idle floor about 6 dB above what the bus meter reads with the room empty, so the leveler holds steady instead of chasing silence."/>
                     <ItemsControl ItemsSource="{Binding Outputs}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
