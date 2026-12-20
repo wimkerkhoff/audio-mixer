@@ -97,7 +97,13 @@ Status: 🏛 needs the room (a live session) · 🔬 needs a labelled capture fi
 - 🛠 **A LUFS meter per bus.** Nothing measures loudness as broadcast does: the leveler, meters and
   calibration are RMS/peak dBFS. Add short-term and integrated LUFS (BS.1770) per bus to `/state`,
   the session record and the panel, so the leveler target and Strong vs Medium can be judged
-  against what Zoom/OBS receive instead of by ear.
+  against what Zoom/OBS receive instead of by ear. Zoom runs with all its audio processing off
+  (music-mode-like), so nothing after the mixer levels or limits: bus A's leveler and limiter are
+  the stream's only loudness control. UI agreed 2026-12-20 (mock-up: claude.ai artifact "Stream
+  loudness on the bus card"): bus A card only, one 3 s bar frozen in silence with a target band and
+  the word Quiet/OK/Loud (amber off target); Checks after 5 min of speech > ~4 LU off, naming the
+  mic that held the bus; numbers in Diagnostics/`/state`/session record. Set the band from a
+  measured `mix-A`, not a guess.
 
 ## Operator safety and autopilot
 
