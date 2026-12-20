@@ -85,6 +85,19 @@ Status: 🏛 needs the room (a live session) · 🔬 needs a labelled capture fi
 - 🛠 **The level alert should not trust a stale median.** On 2026-09-23 it said a live lapel was 17 dB
   low because the histogram still held pre-session silence. `calAgeMs` now exists; the rule could
   require a median younger than the last gain change or reset.
+- 🛠 **Leveling by bus mode, with a limiter that never switches off.** Operator, 2026-12-20: one
+  talker (Lapel) needs no leveling; Q&A is where quiet and distant questioners need lifting. Today
+  leveler Off is a true bypass that takes the −1 dBFS limiter with it (`BusLeveler.Read`), so Off
+  is unsafe with a hot input. Split the limiter out (always on), then choose leveling per mode:
+  Lapel limiter only, Q&A Strong/Medium, Singing limiter only. Context: on 2026-12-20 the
+  presenter's TX on receiver B peaked +4.6 dBFS (float, at +18.9 dB endpoint) and Strong sat at
+  ~−10 dB the whole teaching; with it off it sounded louder and more natural. Lift stays capped
+  at +12 and frozen under −45, so it cannot reach a talker at −50: placement still does that.
+  Validate by replay on the theology (interactive) and confession (lapel) fixtures.
+- 🛠 **A LUFS meter per bus.** Nothing measures loudness as broadcast does: the leveler, meters and
+  calibration are RMS/peak dBFS. Add short-term and integrated LUFS (BS.1770) per bus to `/state`,
+  the session record and the panel, so the leveler target and Strong vs Medium can be judged
+  against what Zoom/OBS receive instead of by ear.
 
 ## Operator safety and autopilot
 
