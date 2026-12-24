@@ -62,8 +62,8 @@ something to learn.
   or proximity.
 - **The PC (since 2026-12-23):** Beelink SER9 (Ryzen 7 H 255, Radeon 780M, 32 GB), host `fgbc-hall2`,
   replacing the Lenovo P330 Tiny (i5-9400T) that sat at 88–100% CPU in services. The operator reports
-  the load "much better" (no figures yet). The Radeon is the only GPU (no CUDA); OBS's profile
-  encodes with x264 on the CPU.
+  the load "much better" (no figures yet). The Radeon is the only GPU (no CUDA); OBS's Advanced
+  profile encodes stream and recording with `h264_texture_amf` (the Radeon's hardware encoder).
 - **Outputs:** bus A = VB-CABLE → Zoom/OBS (the remote attendees — the listener that matters);
   bus B = the operator's USB headset.
 - **Usage:** teaching (one talker), prayer meetings (turn-taking, often led from the lapel),
