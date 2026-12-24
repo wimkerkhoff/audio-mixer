@@ -48,15 +48,22 @@ something to learn.
 
 ## The rig
 
-- **Now (2026-10-04):** three **RØDE Wireless PRO** receivers on USB (A/B/C), each carrying two
-  transmitters in **Split** mode (six strips), plus the presenter's **older Rode wireless lapel**
-  (in use for years; its receiver's USB only charges — audio is analog 3.5 mm into the Realtek aux
-  jack), used as the **priority** mic. The Wireless PRO is DSP-free and does not gate (finding 5).
-  It is *body-worn*: it covers people, not a room, so mic count and placement do the work DSP used to
-  pretend to do. Gain: every transmitter **manual 26 dB** (GainAssist off), every receiver output
-  **0 dB — its maximum**, Windows endpoint **+18.9 dB** on all three (matched 2026-10-04); the lapel
-  has its receiver's output level and its Windows endpoint (+16 dB). Room mics still read ~20 dB under target on
-  air in a prayer meeting (−42 to −52 dBFS) — the remaining lever is transmitter gain or proximity.
+- **Now (2026-12-23):** three **RØDE Wireless PRO** receivers on USB (A/B/C), each carrying two
+  transmitters in **Split** mode (six strips). The presenter wears a PRO transmitter on **receiver B,
+  left** (serial `802ECAEA`); that strip is the **priority** mic ("the lapel" in this file means the
+  priority mic). The older analog Rode lapel on the Realtek aux jack **died 2026-12-23** and is not
+  coming back; the PC has no Realtek capture endpoint. The Wireless PRO is DSP-free and does not gate
+  (finding 5). It is *body-worn*: it covers people, not a room, so mic count and placement do the work
+  DSP used to pretend to do. Gain: every transmitter **manual 26 dB** (GainAssist off; set 2026-10-04),
+  every receiver output **0 dB — its maximum**, Windows endpoint **+18.9 dB** on A and C (matched
+  2026-10-04) and **+12.9 dB on B** since 2026-12-20, when the presenter's transmitter peaked
+  +4.6 dBFS; restore B to +18.9 once that transmitter is down to ~20 dB. Room mics still read ~20 dB
+  under target on air in a prayer meeting (−42 to −52 dBFS) — the remaining lever is transmitter gain
+  or proximity.
+- **The PC (since 2026-12-23):** Beelink SER9 (Ryzen 7 H 255, Radeon 780M, 32 GB), host `fgbc-hall2`,
+  replacing the Lenovo P330 Tiny (i5-9400T) that sat at 88–100% CPU in services. The operator reports
+  the load "much better" (no figures yet). The Radeon is the only GPU (no CUDA); OBS's profile
+  encodes with x264 on the CPU.
 - **Outputs:** bus A = VB-CABLE → Zoom/OBS (the remote attendees — the listener that matters);
   bus B = the operator's USB headset.
 - **Usage:** teaching (one talker), prayer meetings (turn-taking, often led from the lapel),
@@ -73,8 +80,8 @@ something to learn.
 - **NAudio** 2.2.1, WASAPI **shared mode** everywhere (exclusive would lock Zoom out of the headset)
 - **System.Text.Json** for presets and session records
 - Offline analysis (`tools/*.py`): `pip install numpy scipy soundfile matplotlib praat-parselmouth`,
-  plus `faster-whisper` for `tools/transcribe.py` (runs on CPU here: the Quadro's CUDA path needs
-  NVIDIA's cuBLAS/cuDNN runtime, not installed)
+  plus `faster-whisper` for `tools/transcribe.py` (runs on CPU: this PC's only GPU is an AMD Radeon,
+  so no CUDA)
 
 ## Where things are
 
@@ -531,7 +538,8 @@ operator's own later judgement.
   (so a preset and a "mic 4 sounds bad" report stay meaningful), and the strip of an empty table
   muted.
 - **A Wireless PRO in its charging case enumerates as USB storage, not audio** — two "RODE Wireless PRO
-  USB Device" drives (the transmitters) and no RX endpoint. Connect the RX directly by its own USB-C.
+  USB Device" drives (the transmitters) and no RX endpoint. Connect the RX directly by its own USB-C. The cases also show as unknown "iAP Interface" devices
+  (RØDE `19F7:0056`, Code 28, no driver): harmless, and they vanish when the case is unplugged (2026-12-23).
 - **Each transmitter records 32-bit float on board** (unclippable, 40+ h): a gain-proof backup, and
   the decisive "bad mic or bad link" test — captured before the RF link, so a glitch in the app's
   capture that is absent on board is RF.
@@ -595,28 +603,19 @@ operator's own later judgement.
   threads is the recorders' buffered writes (0 underruns). A crash-proof header needs a background
   writer per recorder fed by a queue (attempt parked in `git stash`). `WaveFileWriter` is also not
   thread-safe — writes are serialised by the recorder's lock.
-- **Underruns can be CPU starvation, not the mixer.** 2026-09-26: this i5-9400T sits at 88–100% CPU
+- **Underruns can be CPU starvation, not the mixer.** 2026-09-26: the old PC's i5-9400T (retired 2026-12-23) sat at 88–100% CPU
   during a service (OBS ~32%, Zoom ~16%, audiodg ~11%; the mixer ~3%) and routed mics underran
   ~1/s each at Normal priority. Raising the process to **High** (live): 0 in the next 30 s, 1 in
   6 min. The app now sets High at startup (Normal under `--replay`; `--priority=` overrides both).
   2026-10-25: OBS jumped to 75% of the machine, CPU sat at 100% and every mic underran 1–3 in 3 min
   even at High. The panel's CPU figure (since then) is the operator's cue to close what the service
   does not need.
-- **The Realtek aux input (the lapel) runs Realtek capture effects** (`RtkRecMFX`/`RtkRecEFX`
-  APOs registered, "audio enhancements" not disabled, 2026-09-26) — DSP ahead of the mixer on the
-  priority mic, of unknown kind. The USB receivers carry none. Toggling enhancements restarts the
-  endpoint, so the lapel drops for a watchdog restart: never mid-service.
-- **The stream's hiss arrives on the lapel's analog aux path, not from the mixer or OBS.**
-  2026-10-11, lapel-only 09:40–10:20, speech minus pause per band: lapel diag 8–10 dB at 4–12 kHz
-  and 1–4 dB above 12 kHz (pure noise there), vs **31–35 dB** on a Wireless PRO RX in the same
-  minutes. `mix-A` and the OBS recording match the lapel diag within 1 dB in every band; OBS has no
-  filters on either the old direct source or the mixer's. Yet it is **new since the mixer**: on
-  SermonAudio uploads, same talker, same lapel, old direct-to-OBS route vs now, 12–16 kHz S/N fell
-  13.8 → 5.1 dB (Porter, Mar vs Sep) and every hiss band fell 4–5 dB (Butler, Apr vs Oct). Cause not
-  yet pinned — likely gain staging (receiver output vs Windows +16 dB) or USB noise from the new
-  receivers on the onboard input; test with the transmitter on and nobody speaking. Separate known
-  hum: receiver charging on USB while on the 3.5 mm (120/180 Hz lines ~14 dB on 2026-09-27; none on
-  10-11). The clean fix is the presenter on a Wireless PRO transmitter.
+- **The analog lapel path is gone (the lapel died 2026-12-23)**; what it taught: the Realtek aux input
+  ran capture effects (`RtkRecMFX`/`RtkRecEFX`) ahead of the mixer, and its hiss was **new since the
+  mixer** — 2026-10-11 lapel-only, speech minus pause 8–10 dB at 4–12 kHz vs **31–35 dB** on a
+  Wireless PRO RX, with `mix-A` and OBS matching the lapel diag within 1 dB; on SermonAudio uploads
+  12–16 kHz S/N fell 13.8 → 5.1 dB after the move to the mixer. Cause never pinned (gain staging or USB
+  noise on the onboard input). The USB receivers carry no such effects.
 
 ### Recording & measurement
 
